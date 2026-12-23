@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { GuestBanner } from "@/components/GuestBanner";
 import { VoiceAddShoppingSheet } from "@/components/VoiceAddShoppingSheet";
 import { boldTheme as D } from "@/constants/colors";
 import { usePantry } from "@/contexts/PantryContext";
@@ -109,7 +110,7 @@ function pantryStatusMessage(params: {
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const {
     pantry,
     scans,
@@ -210,7 +211,8 @@ export default function HomeScreen() {
 
   const displayName = user?.firstName
     ? user.firstName.toUpperCase()
-    : user?.email?.split("@")[0].toUpperCase() ?? "YOU";
+    : user?.email?.split("@")[0].toUpperCase() ??
+      (isGuest ? "GUEST" : "YOU");
 
   return (
     <View style={{ flex: 1, backgroundColor: D.cream }}>
@@ -228,7 +230,9 @@ export default function HomeScreen() {
             style={({ pressed }) => [s.avatar, { opacity: pressed ? 0.85 : 1 }]}
           >
             <Text style={s.avatarTxt}>
-              {getInitials(user?.firstName, user?.email)}
+              {isGuest && !user
+                ? "G"
+                : getInitials(user?.firstName, user?.email)}
             </Text>
           </Pressable>
         </View>
@@ -244,6 +248,8 @@ export default function HomeScreen() {
           <Feather name="chevron-right" size={18} color={D.greenLight} />
         </Pressable>
       </View>
+
+      <GuestBanner />
 
       {/* ── Trip hub: voice list + scan receipt ── */}
       <View style={s.tripHub}>

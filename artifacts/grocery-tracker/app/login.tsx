@@ -33,7 +33,7 @@ export default function LoginScreen() {
   const { width: screenW } = useWindowDimensions();
   const maxW = Math.min(screenW, 430);
   const router = useRouter();
-  const { login, signup } = useAuth();
+  const { login, signup, isGuest, continueAsGuest } = useAuth();
 
   const [mode, setMode]           = useState<Mode>("login");
   const [firstName, setFirstName] = useState("");
@@ -234,6 +234,28 @@ export default function LoginScreen() {
           {error ? (
             <Text style={s.apiHint}>Server: {getApiBaseUrl()}</Text>
           ) : null}
+
+          <Pressable
+            onPress={async () => {
+              await continueAsGuest();
+              router.replace("/");
+            }}
+            disabled={submitting}
+            accessibilityRole="button"
+            accessibilityLabel="Continue as guest"
+            style={({ pressed }) => [
+              s.guestBtn,
+              { opacity: pressed || submitting ? 0.7 : 1 },
+            ]}
+          >
+            <Text style={s.guestBtnTxt}>
+              {isGuest ? "→ KEEP USING AS GUEST" : "→ CONTINUE AS GUEST"}
+            </Text>
+          </Pressable>
+          <Text style={s.guestHint}>
+            No account needed. Your guest list and pantry stay on this
+            device until you create an account.
+          </Text>
 
           {REQUIRE_EMAIL_VERIFICATION ? (
             <Pressable
@@ -440,6 +462,30 @@ const s = StyleSheet.create({
     letterSpacing: 1.5,
   },
 
+  guestBtn: {
+    borderWidth: 1.5,
+    borderColor: D.greenMid,
+    borderRadius: 6,
+    paddingVertical: 14,
+    alignItems: "center",
+    marginTop: 12,
+    backgroundColor: "transparent",
+  },
+  guestBtnTxt: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 12,
+    color: D.greenMid,
+    letterSpacing: 1.5,
+  },
+  guestHint: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 11,
+    lineHeight: 15,
+    color: D.inkLight,
+    textAlign: "center",
+    marginTop: 8,
+    paddingHorizontal: 8,
+  },
   forgotWrap: {
     alignItems: "center",
     marginTop: 16,

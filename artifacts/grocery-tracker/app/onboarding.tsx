@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { boldTheme as D } from "@/constants/colors";
+import { useAuth } from "@/lib/auth";
 
 // ─── Slide data ────────────────────────────────────────────────────────────────
 const SLIDES = [
@@ -171,6 +172,7 @@ function RestockPanel() {
 
 export default function OnboardingScreen() {
   const router  = useRouter();
+  const { continueAsGuest } = useAuth();
   const insets  = useSafeAreaInsets();
   const { width: screenW, height: screenH } = useWindowDimensions();
   const W = Math.min(screenW, 430);
@@ -182,6 +184,11 @@ export default function OnboardingScreen() {
   const finish = async () => {
     try { await AsyncStorage.setItem("@grocery_onboarded", "true"); } catch {}
     router.replace("/login");
+  };
+
+  const startAsGuest = async () => {
+    await continueAsGuest();
+    router.replace("/");
   };
 
   const goNext = () => {
@@ -276,6 +283,22 @@ export default function OnboardingScreen() {
           );
         })}
       </Animated.ScrollView>
+
+      {/* Guest entry, no account needed */}
+      <Pressable
+        onPress={startAsGuest}
+        accessibilityRole="button"
+        accessibilityLabel="Continue as guest"
+        style={({ pressed }) => [
+          nav.guestBtn,
+          { width: W - 48, opacity: pressed ? 0.85 : 1 },
+        ]}
+      >
+        <Text style={nav.guestTxt}>CONTINUE AS GUEST</Text>
+        <Text style={nav.guestHint}>
+          Try it now. Your list and pantry stay on this device.
+        </Text>
+      </Pressable>
 
       {/* Bottom nav */}
       <View style={[nav.bar, { width: W, paddingBottom: insets.bottom + 10 }]}>
@@ -439,6 +462,31 @@ const tx = StyleSheet.create({
 });
 
 const nav = StyleSheet.create({
+  guestBtn: {
+    alignSelf: "center",
+    alignItems: "center",
+    borderWidth: 1.5,
+    borderColor: D.greenMid,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    marginBottom: 4,
+    backgroundColor: "transparent",
+  },
+  guestTxt: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 12,
+    letterSpacing: 1.2,
+    color: D.greenMid,
+    textTransform: "uppercase",
+  },
+  guestHint: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 11,
+    color: D.inkLight,
+    marginTop: 3,
+    textAlign: "center",
+  },
   bar: {
     flexDirection: "row",
     alignItems: "center",

@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useMemo, useRef, useState, useCallback } from "react";
 import {
-  Alert,
   FlatList,
   Platform,
   Pressable,
@@ -24,6 +23,7 @@ import { SwipeAddAction, SwipeUsedAction } from "@/components/SwipeActions";
 import { usePantry } from "@/contexts/PantryContext";
 import { useColors } from "@/hooks/useColors";
 import { getCategoryTone } from "@/lib/categories";
+import { confirmAction } from "@/lib/confirm";
 import { inferFamily } from "@/lib/itemInsights";
 import { getDaysUntilNeeded } from "@/lib/predictions";
 import { CATEGORIES, type Category, type PantryItem } from "@/lib/types";
@@ -78,17 +78,15 @@ export default function PantryScreen() {
         context === "wasted"
           ? "Sorry that went to waste."
           : "Great — it's marked off your pantry.";
-      Alert.alert(
-        "Add to shopping list?",
-        `${preface}\n\nRemember to buy "${item.name}" on your next trip?`,
-        [
-          { text: "Not now", style: "cancel" },
-          {
-            text: "Add to list",
-            onPress: () => addManualShoppingItem(item.name, item.category),
-          },
-        ],
-      );
+      confirmAction({
+        title: "Add to shopping list?",
+        message: `${preface}\n\nRemember to buy "${item.name}" on your next trip?`,
+        confirmText: "Add to list",
+        cancelText: "Not now",
+        onConfirm: () => {
+          void addManualShoppingItem(item.name, item.category);
+        },
+      });
     },
     [addManualShoppingItem],
   );

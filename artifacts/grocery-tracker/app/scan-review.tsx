@@ -4,7 +4,6 @@ import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   FlatList,
   Modal,
   Platform,
@@ -22,6 +21,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { usePantry } from "@/contexts/PantryContext";
 import { useColors } from "@/hooks/useColors";
+import { confirmAction } from "@/lib/confirm";
 import { coerceCategory } from "@/lib/guessCategory";
 import { CATEGORIES, type Category, type ScanSource } from "@/lib/types";
 
@@ -85,6 +85,7 @@ export default function ScanReviewScreen() {
   );
   const [editing, setEditing] = useState<{ index: number; item: ExtractedItem } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const fp = initial.imageFingerprint;
@@ -100,10 +101,8 @@ export default function ScanReviewScreen() {
         if (!dup || cancelled) return;
         const hours = (Date.now() - dup.savedAt) / 3600000;
         if (hours > DUPLICATE_SCAN_WARN_HOURS) return;
-        Alert.alert(
-          "Same receipt again?",
-          "This looks like a scan you already saved recently. Saving will refresh matching items (replace the old batch, not stack) and add another activity entry. Tap Save only if that’s what you want.",
-          [{ text: "OK" }],
+        setNotice(
+          "Same receipt again? This looks like a scan you already saved recently. Saving will refresh matching items and add another activity entry. Tap Save only if that is what you want.",
         );
       } catch {
         /* ignore */
@@ -132,9 +131,12 @@ export default function ScanReviewScreen() {
       initial.purchaseDate?.trim() || localCalendarDateYyyyMmDd();
     const resolved = resolvePurchaseDateInput(purchaseDate, fallback);
     if (!resolved.ok) {
-      Alert.alert("Invalid date", "Use YYYY-MM-DD, or leave blank to use the suggested date.");
+      setNotice(
+        "Invalid date. Use YYYY-MM-DD, or leave blank to use the suggested date.",
+      );
       return;
     }
+    setNotice(null);
     setSaving(true);
     try {
       await addScannedItems(
@@ -163,7 +165,7 @@ export default function ScanReviewScreen() {
       }
       router.back();
     } catch {
-      Alert.alert("Couldn't save", "Something went wrong. Please try again.");
+      setNotice("Could not save. Something went wrong. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -213,6 +215,12 @@ export default function ScanReviewScreen() {
                 </Text>
               </View>
             ) : null}
+            {notice ? (
+              <View style={styles.noticeBox}>
+                <Feather name="alert-circle" size={16} color="#B91C1C" />
+                <Text style={styles.noticeText}>{notice}</Text>
+              </View>
+            ) : null}
             {!initial.fromBarcode ? (
               <View style={{ marginTop: 14 }}>
                 <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>
@@ -245,14 +253,13 @@ export default function ScanReviewScreen() {
           <Pressable
             onPress={() => setEditing({ index, item })}
             onLongPress={() =>
-              Alert.alert(item.name, "Remove from this scan?", [
-                { text: "Cancel", style: "cancel" },
-                {
-                  text: "Remove",
-                  style: "destructive",
-                  onPress: () => removeAt(index),
-                },
-              ])
+              confirmAction({
+                title: item.name,
+                message: "Remove from this scan?",
+                confirmText: "Remove",
+                destructive: true,
+                onConfirm: () => removeAt(index),
+              })
             }
             style={({ pressed }) => [
               styles.itemRow,
@@ -483,6 +490,24 @@ function EditItemModal({
 }
 
 const styles = StyleSheet.create({
+  noticeBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+    marginTop: 14,
+  },
+  noticeText: {
+    flex: 1,
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#B91C1C",
+  },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 22,

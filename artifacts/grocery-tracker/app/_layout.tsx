@@ -9,7 +9,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { Stack, useRouter, useSegments } from "expo-router";
-import * as SecureStore from "expo-secure-store";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -21,19 +20,14 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PantryProvider } from "@/contexts/PantryContext";
 import { configureApiClient } from "@/lib/apiBase";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { getAuthToken } from "@/lib/authTokenStorage";
 import { REQUIRE_EMAIL_VERIFICATION } from "@/lib/features";
 
 SplashScreen.preventAutoHideAsync();
 
 configureApiClient();
 
-setAuthTokenGetter(async () => {
-  try {
-    return await SecureStore.getItemAsync("auth_session_token");
-  } catch {
-    return null;
-  }
-});
+setAuthTokenGetter(getAuthToken);
 
 const queryClient = new QueryClient();
 

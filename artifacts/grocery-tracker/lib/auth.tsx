@@ -6,7 +6,6 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
-import * as SecureStore from "expo-secure-store";
 
 import {
   getCurrentAuthUser,
@@ -18,9 +17,13 @@ import {
 } from "@workspace/api-client-react";
 
 import { configureApiClient } from "@/lib/apiBase";
+import {
+  deleteAuthToken,
+  getAuthToken,
+  setAuthToken,
+} from "@/lib/authTokenStorage";
 import { authPost } from "@/lib/auth-request";
 
-const AUTH_TOKEN_KEY = "auth_session_token";
 const AUTH_BOOT_TIMEOUT_MS = 6000;
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
@@ -100,25 +103,9 @@ const AuthContext = createContext<AuthContextValue>({
   resendVerificationEmail: async () => {},
 });
 
-async function readToken(): Promise<string | null> {
-  try {
-    return await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-async function writeToken(token: string): Promise<void> {
-  try {
-    await SecureStore.setItemAsync(AUTH_TOKEN_KEY, token);
-  } catch {}
-}
-
-async function clearToken(): Promise<void> {
-  try {
-    await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
-  } catch {}
-}
+const readToken = getAuthToken;
+const writeToken = setAuthToken;
+const clearToken = deleteAuthToken;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);

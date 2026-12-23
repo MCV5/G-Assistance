@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRef, useState } from "react";
 import {
-  Alert,
   FlatList,
   Platform,
   Pressable,
@@ -21,6 +20,7 @@ import { SwipeRemoveAction } from "@/components/SwipeActions";
 import { VoiceAddShoppingSheet } from "@/components/VoiceAddShoppingSheet";
 import { usePantry } from "@/contexts/PantryContext";
 import { useColors } from "@/hooks/useColors";
+import { confirmAction } from "@/lib/confirm";
 import { type ShoppingListItem } from "@/lib/types";
 
 export default function ShoppingScreen() {
@@ -95,18 +95,15 @@ export default function ShoppingScreen() {
             {checkedCount > 0 && (
               <Pressable
                 onPress={() => {
-                  Alert.alert(
-                    "Clear bought items?",
-                    `Remove the ${checkedCount} checked item${checkedCount === 1 ? "" : "s"} from your list.`,
-                    [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Clear",
-                        style: "destructive",
-                        onPress: clearCheckedShoppingItems,
-                      },
-                    ],
-                  );
+                  confirmAction({
+                    title: "Clear bought items?",
+                    message: `Remove the ${checkedCount} checked item${checkedCount === 1 ? "" : "s"} from your list.`,
+                    confirmText: "Clear",
+                    destructive: true,
+                    onConfirm: () => {
+                      void clearCheckedShoppingItems();
+                    },
+                  });
                 }}
                 style={[
                   styles.clearBtn,

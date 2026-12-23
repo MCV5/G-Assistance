@@ -67,7 +67,7 @@ function RootLayoutNav() {
 }
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading, user } = useAuth();
+  const { isAuthenticated, isGuest, isLoading, user } = useAuth();
   const router = useRouter();
   const segments = useSegments();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
@@ -104,12 +104,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       first === "forgot-password" ||
       first === "onboarding";
 
-    if (!isAuthenticated && !onPublicRoute) {
+    if (!isAuthenticated && !isGuest && !onPublicRoute) {
       router.replace(onboarded ? "/login" : "/onboarding");
     } else if (isAuthenticated && onAuthBumpPublicRoute) {
       router.replace("/");
     }
-  }, [isAuthenticated, isLoading, segments, router, onboarded, user?.emailVerified]);
+    // Guests may open login/onboarding to create an account and can
+    // return to the app without losing guest mode.
+  }, [isAuthenticated, isGuest, isLoading, segments, router, onboarded, user?.emailVerified]);
 
   if (isLoading || onboarded === null) {
     return (

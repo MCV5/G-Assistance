@@ -25,7 +25,14 @@ import {
 } from "@/lib/predictions";
 import { coerceCategory } from "@/lib/guessCategory";
 import { resolveShelfLifeDays } from "@/lib/shelfLifeDefaults";
-import { loadStore, newId, saveStore, type StoreSnapshot } from "@/lib/storage";
+import {
+  loadGuestStore,
+  loadStore,
+  newId,
+  saveGuestStore,
+  saveStore,
+  type StoreSnapshot,
+} from "@/lib/storage";
 import type {
   BehaviorMeta,
   BulkStockLevel,
@@ -128,7 +135,10 @@ function rebuildPredictedShoppingList(
 }
 
 export function PantryProvider({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
+  const { isAuthenticated, isGuest, isLoading: authLoading, user } = useAuth();
+  const guestMode = isGuest && !isAuthenticated;
+  const guestModeRef = useRef(false);
+  guestModeRef.current = guestMode;
   const [pantry, setPantry] = useState<PantryItem[]>([]);
   const [scans, setScans] = useState<ScanRecord[]>([]);
   const [shoppingList, setShoppingList] = useState<ShoppingListItem[]>([]);
@@ -160,7 +170,8 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
     if (!canSaveRef.current) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      saveStore(stateRef.current).catch((err) => {
+      const save = guestModeRef.current ? saveGuestStore : saveStore;
+      save(stateRef.current).catch((err) => {
         console.warn("Failed to sync store:", err);
       });
     }, 350);
@@ -171,13 +182,56 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
 
     canSaveRef.current = false;
 
-    if (!isAuthenticated) {
+    if (!isAuthenticated && !guestMode) {
       setPantry([]);
       setScans([]);
       setShoppingList([]);
       setBehaviorMeta({ cards: [], mutedFamilies: [] });
       setLoading(false);
       return;
+    }
+
+    if (guestMode) {
+      let active = true;
+      setLoading(true);
+      (async () => {
+        try {
+          const data = await loadGuestStore();
+          if (!active) return;
+          const pantryWithCadence = data.pantry.map((item) => ({
+            ...item,
+            averageDaysBetweenPurchases: computeAverageDaysBetweenPurchases(
+              item.purchases,
+            ),
+          }));
+          const ctx = makePredictionContext(
+            pantryWithCadence,
+            data.behaviorMeta.mutedFamilies,
+          );
+          const refreshed = rebuildPredictedShoppingList(
+            pantryWithCadence,
+            data.shoppingList,
+            ctx,
+          );
+          setPantry(pantryWithCadence);
+          setScans(data.scans);
+          setBehaviorMeta(data.behaviorMeta);
+          setShoppingList(refreshed);
+          canSaveRef.current = true;
+          if (
+            JSON.stringify(refreshed) !== JSON.stringify(data.shoppingList)
+          ) {
+            queueSave();
+          }
+        } catch (err) {
+          console.warn("Failed to load guest store:", err);
+        } finally {
+          if (active) setLoading(false);
+        }
+      })();
+      return () => {
+        active = false;
+      };
     }
 
     if (REQUIRE_EMAIL_VERIFICATION && user?.emailVerified === false) {
@@ -230,7 +284,7 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, authLoading, user?.id, user?.emailVerified, queueSave]);
+  }, [isAuthenticated, guestMode, authLoading, user?.id, user?.emailVerified, queueSave]);
 
   const persistPantry = useCallback(
     async (next: PantryItem[]) => {
@@ -264,6 +318,7 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
 
   const refreshBehaviorInsights = useCallback(
     async (latestScanItemNames?: string[], force = false) => {
+      if (guestModeRef.current) return;
       if (!canSaveRef.current) return;
       if (!shouldRefreshBehaviorInsight(behaviorMeta, force)) return;
       try {
@@ -289,6 +344,7 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
 
   const enrichNutritionForItems = useCallback(
     async (itemIds: string[], barcode?: string) => {
+      if (guestModeRef.current) return;
       if (!canSaveRef.current) return;
       let next = [...stateRef.current.pantry];
       let changed = false;

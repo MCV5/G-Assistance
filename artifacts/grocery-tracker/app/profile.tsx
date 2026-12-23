@@ -27,6 +27,8 @@ import {
 } from "@/constants/profileTheme";
 import { usePantry } from "@/contexts/PantryContext";
 import { useAuth } from "@/lib/auth";
+import { confirmAction } from "@/lib/confirm";
+import { clearGuestStore } from "@/lib/storage";
 import type { PantryItem } from "@/lib/types";
 
 function formatMemberSince(iso: string): string {
@@ -77,8 +79,9 @@ function pantryToCsv(items: PantryItem[]): string {
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, logout, requestPasswordReset, syncAuthUser } = useAuth();
-  const { pantry, scans } = usePantry();
+  const { user, isGuest, exitGuest, logout, requestPasswordReset, syncAuthUser } =
+    useAuth();
+  const { pantry, scans, shoppingList, resetAll } = usePantry();
 
   const [dietaryModal, setDietaryModal] = useState(false);
   const [householdModal, setHouseholdModal] = useState(false);
@@ -285,6 +288,96 @@ export default function ProfileScreen() {
       },
     ]);
   };
+
+  if (!user && isGuest) {
+    return (
+      <View style={styles.root}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+            <Pressable
+              onPress={() => router.back()}
+              hitSlop={12}
+              style={styles.backRow}
+            >
+              <Text style={styles.backText}>← Back</Text>
+            </Pressable>
+            <View style={styles.headerCenter}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>G</Text>
+              </View>
+              <Text style={styles.name}>GUEST</Text>
+              <Text style={styles.email}>
+                Guest mode, no account yet
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.body}>
+            <Text style={styles.guestBody}>
+              You are trying Goalcery as a guest. Your pantry (
+              {pantryCount} items), shopping list ({shoppingList.length}{" "}
+              items), and scans stay on this device only. They are not
+              saved to an account and will not follow you to another
+              device.
+            </Text>
+            <Text style={styles.guestBody}>
+              Create an account when you want your data saved to you. You
+              can also keep using guest mode as long as you like.
+            </Text>
+
+            <Pressable
+              style={styles.guestPrimaryBtn}
+              onPress={() => router.push("/login")}
+              accessibilityRole="button"
+              accessibilityLabel="Create an account"
+            >
+              <Text style={styles.guestPrimaryTxt}>CREATE ACCOUNT</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.guestSecondaryBtn}
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Keep using as guest"
+            >
+              <Text style={styles.guestSecondaryTxt}>
+                KEEP USING AS GUEST
+              </Text>
+            </Pressable>
+
+            <View style={styles.hRule} />
+
+            <Pressable
+              style={styles.logoutBtn}
+              onPress={() =>
+                confirmAction({
+                  title: "Exit guest mode?",
+                  message:
+                    "Your guest pantry and list will be cleared from this device.",
+                  confirmText: "Exit and clear",
+                  destructive: true,
+                  onConfirm: () => {
+                    void (async () => {
+                      await resetAll();
+                      await clearGuestStore();
+                      await exitGuest();
+                      router.replace("/login");
+                    })();
+                  },
+                })
+              }
+            >
+              <Text style={styles.logoutText}>Exit guest mode</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
 
   if (!user) return null;
 
@@ -568,6 +661,40 @@ function RowButton(props: {
 }
 
 const styles = StyleSheet.create({
+  guestBody: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 14,
+    lineHeight: 20,
+    color: c.inkMid,
+    marginBottom: 12,
+  },
+  guestPrimaryBtn: {
+    backgroundColor: c.greenMid,
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: "center",
+    marginTop: 8,
+  },
+  guestPrimaryTxt: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 12,
+    letterSpacing: 1.2,
+    color: c.cream,
+  },
+  guestSecondaryBtn: {
+    borderWidth: 1.5,
+    borderColor: c.greenMid,
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: "center",
+    marginTop: 10,
+  },
+  guestSecondaryTxt: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 12,
+    letterSpacing: 1.2,
+    color: c.greenMid,
+  },
   root: { flex: 1, backgroundColor: c.cream },
   header: {
     backgroundColor: c.greenHeader,

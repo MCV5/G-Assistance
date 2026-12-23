@@ -6,7 +6,6 @@ import { router } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Platform,
   Pressable,
@@ -20,6 +19,7 @@ import { HttpApiError, useAnalyzeReceipt } from "@workspace/api-client-react";
 
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useColors } from "@/hooks/useColors";
+import { useAuth } from "@/lib/auth";
 
 function localCalendarDateYyyyMmDd(d = new Date()) {
   const y = d.getFullYear();
@@ -64,6 +64,8 @@ const SOURCE_OPTIONS: {
 export default function ScanScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { isGuest } = useAuth();
+  const [scanError, setScanError] = useState<string | null>(null);
   const [sourceType, setSourceType] = useState<SourceType>("receipt");
   const [preview, setPreview] = useState<{
     uri: string;
@@ -76,22 +78,20 @@ export default function ScanScreen() {
     mutation: {
       onError: (mutationErr) => {
         const err: unknown = mutationErr;
-        const networkMsg =
-          "Could not reach the API. Set EXPO_PUBLIC_API_URL to your server origin (e.g. https://your-app.onrender.com) with no trailing slash, then restart Expo.";
 
         if (err instanceof HttpApiError) {
           const d = err.data as { error?: string } | null;
           const fromBody =
             d && typeof d.error === "string" ? d.error.trim() : "";
           if (fromBody) {
-            Alert.alert("Couldn't analyze this image", fromBody);
+            setScanError(fromBody);
             return;
           }
           if (err.status === 0) {
-            Alert.alert("Couldn't analyze this image", networkMsg);
+            setScanError("Could not reach the scan service. Check your connection and try again.");
             return;
           }
-          Alert.alert("Couldn't analyze this image", err.message);
+          setScanError(err.message);
           return;
         }
 
@@ -101,7 +101,7 @@ export default function ScanScreen() {
             err.message,
           );
         if (isNetworkish) {
-          Alert.alert("Couldn't analyze this image", networkMsg);
+          setScanError("Could not reach the scan service. Check your connection and try again.");
           return;
         }
 
@@ -109,16 +109,17 @@ export default function ScanScreen() {
           err instanceof Error
             ? err.message
             : "Please try a clearer photo with better lighting.";
-        Alert.alert("Couldn't analyze this image", msg);
+        setScanError(msg);
       },
     },
   });
 
   function handleAsset(asset: ImagePicker.ImagePickerAsset) {
     if (!asset.base64) {
-      Alert.alert("Image error", "Could not read this image. Please try another one.");
+      setScanError("Could not read this image. Please try another one.");
       return;
     }
+    setScanError(null);
     // Expo always encodes base64 as JPEG, regardless of the original format (HEIC etc.)
     setPreview({ uri: asset.uri, base64: asset.base64, mimeType: "image/jpeg" });
   }
@@ -127,9 +128,10 @@ export default function ScanScreen() {
     if (Platform.OS !== "web") Haptics.selectionAsync();
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert(
-        "Camera access needed",
-        "Allow camera access in Settings to scan receipts.",
+      setScanError(
+        Platform.OS === "web"
+          ? "Camera access was not allowed in this browser. Allow it in the browser prompt, or pick a photo from your library instead."
+          : "Allow camera access in Settings to scan receipts.",
       );
       return;
     }
@@ -159,6 +161,7 @@ export default function ScanScreen() {
 
   function submit() {
     if (!preview) return;
+    setScanError(null);
     if (Platform.OS !== "web") {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
@@ -208,6 +211,31 @@ export default function ScanScreen() {
       <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
         Snap a photo and we'll detect every item.
       </Text>
+
+      {isGuest ? (
+        <View
+          style={[
+            styles.tipCard,
+            {
+              backgroundColor: `${colors.primary}12`,
+              borderColor: `${colors.primary}30`,
+            },
+          ]}
+        >
+          <Feather name="info" size={14} color={colors.primary} />
+          <Text style={[styles.tipText, { color: colors.primary }]}>
+            Guest mode. Your photo is sent to the scan service to read the
+            items. The items you save stay on this device.
+          </Text>
+        </View>
+      ) : null}
+
+      {scanError ? (
+        <View style={styles.errorBox}>
+          <Feather name="alert-circle" size={16} color="#B91C1C" />
+          <Text style={styles.errorText}>{scanError}</Text>
+        </View>
+      ) : null}
 
       {/* ── Source type chips ── */}
       <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
@@ -389,6 +417,24 @@ export default function ScanScreen() {
 }
 
 const styles = StyleSheet.create({
+  errorBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+    marginBottom: 16,
+  },
+  errorText: {
+    flex: 1,
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#B91C1C",
+  },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 28,

@@ -22,7 +22,11 @@ import {
   getAuthToken,
   setAuthToken,
 } from "@/lib/authTokenStorage";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
 import { authPost } from "@/lib/auth-request";
+
+const GUEST_MODE_KEY = "@goalcery_guest_mode";
 
 const AUTH_BOOT_TIMEOUT_MS = 6000;
 
@@ -56,6 +60,10 @@ interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** Guest mode is local-only. It never grants account access or data. */
+  isGuest: boolean;
+  continueAsGuest: () => Promise<void>;
+  exitGuest: () => Promise<void>;
   pendingRecoveryCode: string | null;
   /** False when the server could not send the verification email (e.g. Resend not configured). */
   verificationEmailSent: boolean | null;
@@ -87,6 +95,9 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   isLoading: true,
   isAuthenticated: false,
+  isGuest: false,
+  continueAsGuest: async () => {},
+  exitGuest: async () => {},
   pendingRecoveryCode: null,
   verificationEmailSent: null,
   verificationEmailError: null,
@@ -109,6 +120,7 @@ const clearToken = deleteAuthToken;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [pendingRecoveryCode, setPendingRecoveryCode] = useState<string | null>(
     null,
@@ -154,6 +166,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     (async () => {
+      try {
+        const guestFlag = await AsyncStorage.getItem(GUEST_MODE_KEY);
+        if (active && guestFlag === "true") setIsGuest(true);
+      } catch {
+        /* guest mode simply stays off */
+      }
       await refresh();
       if (active) setIsLoading(false);
     })();
@@ -162,9 +180,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
+  const continueAsGuest = useCallback(async () => {
+    try {
+      await AsyncStorage.setItem(GUEST_MODE_KEY, "true");
+      await AsyncStorage.setItem("@grocery_onboarded", "true");
+    } catch {
+      /* still enter guest mode for this session */
+    }
+    setIsGuest(true);
+  }, []);
+
+  const exitGuest = useCallback(async () => {
+    try {
+      await AsyncStorage.removeItem(GUEST_MODE_KEY);
+    } catch {
+      /* ignore */
+    }
+    setIsGuest(false);
+  }, []);
+
   const handleAuthSuccess = useCallback(
     async (token: string, nextUser: AuthUser) => {
       await writeToken(token);
+      // A real account replaces guest mode. Guest data stays on this
+      // device and is not merged into the account.
+      try {
+        await AsyncStorage.removeItem(GUEST_MODE_KEY);
+      } catch {
+        /* ignore */
+      }
+      setIsGuest(false);
       setUser(nextUser);
     },
     [],
@@ -210,6 +255,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await apiLogout();
     } catch {}
     await clearToken();
+    try {
+      await AsyncStorage.removeItem(GUEST_MODE_KEY);
+    } catch {
+      /* ignore */
+    }
+    setIsGuest(false);
     setUser(null);
     setPendingRecoveryCode(null);
   }, []);
@@ -290,6 +341,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         isLoading,
         isAuthenticated: !!user,
+        isGuest: isGuest && !user,
+        continueAsGuest,
+        exitGuest,
         pendingRecoveryCode,
         verificationEmailSent,
         verificationEmailError,

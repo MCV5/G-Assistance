@@ -9,6 +9,10 @@ import { emailVerifiedGate } from "./middlewares/emailVerifiedGate";
 
 const app: Express = express();
 
+// Render sits behind one proxy hop; this makes req.ip the real client
+// address, which the rate limiter keys on.
+app.set("trust proxy", 1);
+
 app.use(
   pinoHttp({
     logger,

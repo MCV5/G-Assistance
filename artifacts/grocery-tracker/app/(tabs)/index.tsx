@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FeedbackEntry } from "@/components/FeedbackEntry";
 import { GuestBanner } from "@/components/GuestBanner";
 import { VoiceAddShoppingSheet } from "@/components/VoiceAddShoppingSheet";
 import { boldTheme as D } from "@/constants/colors";
@@ -250,6 +251,7 @@ export default function HomeScreen() {
       </View>
 
       <GuestBanner />
+      <FeedbackEntry />
 
       {/* ── Trip hub: voice list + scan receipt ── */}
       <View style={s.tripHub}>

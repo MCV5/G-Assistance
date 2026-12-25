@@ -62,6 +62,7 @@ function RootLayoutNav() {
         }}
       />
       <Stack.Screen name="profile" options={{ headerShown: false }} />
+      <Stack.Screen name="feedback" options={{ headerShown: false }} />
     </Stack>
   );
 }

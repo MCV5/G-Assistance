@@ -13,6 +13,7 @@ const ALLOW_WHILE_EMAIL_PENDING = new Set([
   "/api/auth/verify-email/send",
   "/api/auth/verify-email/confirm",
   "/api/auth/recovery-code",
+  "/api/feedback",
 ]);
 
 function normalizePath(url: string): string {

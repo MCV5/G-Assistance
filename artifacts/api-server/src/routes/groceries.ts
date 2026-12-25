@@ -2,6 +2,8 @@ import { Router, type IRouter } from "express";
 import type { z } from "zod";
 import { AnalyzeReceiptBody, AnalyzeReceiptResponse } from "@workspace/api-zod";
 
+import { rateLimit } from "../lib/rateLimit";
+
 type AnalyzeReceiptOutput = z.infer<typeof AnalyzeReceiptResponse>;
 
 const router: IRouter = Router();
@@ -336,7 +338,27 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-router.post("/analyze-receipt", async (req, res) => {
+/**
+ * Receipt analysis stays open to guests so testers can try the core
+ * feature without an account, but it calls a paid AI model, so it is
+ * rate limited per caller and globally. Signed-in users get a higher
+ * allowance. Limits are in-memory and reset on server restart; see
+ * lib/rateLimit.ts.
+ */
+const analyzeReceiptRateLimit = rateLimit({
+  keyPrefix: "analyze-receipt",
+  windowMs: 60 * 60 * 1000,
+  max: 15,
+  maxAuthenticated: 60,
+  globalMax: 200,
+  message:
+    "You have scanned a lot in the last hour. Please wait a little while and try again.",
+});
+
+/** About 6 MB of image once base64 is decoded. */
+const MAX_IMAGE_BASE64_LENGTH = 8_500_000;
+
+router.post("/analyze-receipt", analyzeReceiptRateLimit, async (req, res) => {
   const parseResult = AnalyzeReceiptBody.safeParse(req.body);
   if (!parseResult.success) {
     const issue = parseResult.error.issues[0];
@@ -348,6 +370,13 @@ router.post("/analyze-receipt", async (req, res) => {
   }
 
   const { imageBase64, mimeType, sourceType, scannedAt } = parseResult.data;
+  if (imageBase64.length > MAX_IMAGE_BASE64_LENGTH) {
+    res.status(413).json({
+      error:
+        "That photo is too large to scan. Please retake it or pick a smaller image.",
+    });
+    return;
+  }
   const normalized = normalizeReceiptImage(imageBase64, mimeType);
   if (!normalized.data || normalized.data.length < 80) {
     res.status(400).json({
